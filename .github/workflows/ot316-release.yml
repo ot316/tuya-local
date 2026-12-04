@@ -1,0 +1,57 @@
+# Rebuild each upstream tuya-local release with our extra device files (ot316/devices/)
+# and publish it here under the same tag, so the Home Assistant Marketplace can update
+# from this fork without losing them. See ot316/README.md.
+name: ot316 release
+on:
+  schedule:
+    - cron: "17 5 * * *"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Upstream tag to build (default: latest upstream release)
+        required: false
+permissions:
+  contents: write
+concurrency: ot316-release
+jobs:
+  release:
+    if: github.repository == 'ot316/tuya-local'
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      UPSTREAM: make-all/tuya-local
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+          path: fork
+      - name: Find the upstream release
+        id: up
+        run: |
+          tag="${{ inputs.tag }}"
+          [ -n "$tag" ] || tag=$(gh release view -R "$UPSTREAM" --json tagName -q .tagName)
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          if gh release view "$tag" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "Release $tag already built here."; echo "skip=true" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Build it with our device files
+        if: steps.up.outputs.skip != 'true'
+        run: |
+          tag="${{ steps.up.outputs.tag }}"
+          git clone --quiet --depth 1 --branch "$tag" "https://github.com/$UPSTREAM.git" build
+          cp fork/ot316/devices/*.yaml build/custom_components/tuya_local/devices/
+          cd build
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add custom_components/tuya_local/devices
+          git commit --quiet -m "$tag + ot316 device files ($(ls ../fork/ot316/devices | tr '\n' ' '))"
+          git remote add fork "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
+          git push --quiet --force fork "HEAD:refs/heads/release/$tag"
+          git push --quiet --force fork "HEAD:refs/tags/$tag"
+      - name: Publish the release
+        if: steps.up.outputs.skip != 'true'
+        run: |
+          tag="${{ steps.up.outputs.tag }}"
+          gh release create "$tag" -R "$GITHUB_REPOSITORY" --verify-tag \
+            --title "$tag (+ ot316 devices)" \
+            --notes "Upstream [$tag](https://github.com/$UPSTREAM/releases/tag/$tag) with the extra device files from \`ot316/devices/\` (see ot316/README.md)."
