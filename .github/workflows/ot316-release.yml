@@ -8,7 +8,7 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: Upstream tag to build (default: latest upstream release)
+        description: "Upstream tag to build (default: the latest upstream release)"
         required: false
 permissions:
   contents: write
