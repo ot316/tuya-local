@@ -41,9 +41,14 @@ jobs:
           git clone --quiet --depth 1 --branch "$tag" "https://github.com/$UPSTREAM.git" build
           cp fork/ot316/devices/*.yaml build/custom_components/tuya_local/devices/
           cd build
+          # One new commit (no upstream history), with the fork's own workflow files: this job's token
+          # may not push workflow changes, so an upstream edit to .github/workflows would block the push.
+          git checkout --quiet --orphan "ot316-$tag"
+          git rm -r -f --quiet .github/workflows
+          cp -r ../fork/.github/workflows .github/workflows
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add custom_components/tuya_local/devices
+          git add -A
           git commit --quiet -m "$tag + ot316 device files ($(ls ../fork/ot316/devices | tr '\n' ' '))"
           git remote add fork "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
           git push --quiet --force fork "HEAD:refs/heads/release/$tag"
